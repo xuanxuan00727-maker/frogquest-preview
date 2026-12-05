@@ -177,7 +177,7 @@ body.photo .hud *{pointer-events:none!important}
 <div id="peekUI" class="peekui" hidden>
   <div class="pk-top"><button id="pkBack" class="chip">もどる</button><span id="pkMsg" class="pk-msg" role="status"></span></div>
   <div id="pkCam" class="pk-cam" hidden><video id="pkVid" playsinline muted></video><canvas id="pkOv"></canvas></div>
-  <div class="pk-bot"><button id="pkCenter" class="chip">まんなか</button><button id="pkRedo" class="chip" hidden>顔をおぼえなおす</button><button id="pkDepth" class="chip">ふかさ：ふつう</button><button id="pkZoom" class="chip">ぜんたい</button></div>
+  <div class="pk-bot"><button id="pkCenter" class="chip">まんなか</button><button id="pkRedo" class="chip" hidden>顔をおぼえなおす</button><button id="pkDepth" class="chip">ふかさ：ふつう</button><button id="pkWide" class="chip">よこ：とてもひろい</button><button id="pkZoom" class="chip">ぜんたい</button></div>
 </div>
 
 <svg style="position:absolute;width:0;height:0" aria-hidden="true"><defs>
@@ -2390,10 +2390,10 @@ setTimeout(()=>{loadingEl.classList.add('done');checkMissions();booted=true;toas
    Head-coupled perspective: the screen is treated as a window. The viewer's head position (from the front camera,
    or from finger drags when no camera is allowed) moves the virtual eye, and an off-axis projection keeps the
    window fixed to the screen edges. Everything in front of the window plane is clipped. */
-const PK={zoomI:0,hid:[],fog:null,head:{x:0,y:0,z:38},tgt:{x:0,y:0,z:38},z0:38,cmpx:0.0265,gain:1,gainI:1,src:'finger',auto:true,autoT:0,idleT:0,
+const PK={zoomI:0,wideI:2,hid:[],fog:null,head:{x:0,y:0,z:38},tgt:{x:0,y:0,z:38},z0:38,cmpx:0.0265,gain:1,gainI:1,src:'finger',auto:true,autoT:0,idleT:0,
   stream:null,video:null,ov:null,octx:null,small:null,sctx:null,mp:null,mpTried:false,loop:0,neutral:null,face:null,lostT:0,
   calib:0,calibFrames:0,plane:null,box:null,boxKey:'',msg:'',lastTs:-1};
-const PK_GAINS=[[0.7,'あさい'],[1,'ふつう'],[1.6,'ふかい']],PK_ZOOMS=[[1,'ぜんたい'],[1.8,'大きく']];
+const PK_GAINS=[[0.7,'あさい'],[1,'ふつう'],[1.6,'ふかい']],PK_ZOOMS=[[1,'ぜんたい'],[1.8,'大きく']],PK_WIDE=[[1,'ふつう'],[2,'ひろい'],[3.2,'とてもひろい']];
 const pkUI=$('#peekUI'),pkMsg=$('#pkMsg');
 function pkSay(t){if(PK.msg!==t){PK.msg=t;pkMsg.textContent=t;}}
 function pkScreen(){ // physical size of one CSS pixel (rough guess; only affects how deep the box looks)
@@ -2411,13 +2411,13 @@ function pkHideWorld(v){
 function peekUpdate(dt){
   const h=PK.head,t=PK.tgt;
   if(PK.src==='finger'){PK.idleT+=dt;if(PK.idleT>5)PK.auto=true;
-    if(PK.auto){PK.autoT+=dt;t.x=Math.sin(PK.autoT*0.6)*7;t.y=Math.sin(PK.autoT*0.37)*4;t.z=PK.z0;}
+    if(PK.auto){PK.autoT+=dt;t.x=Math.sin(PK.autoT*0.6)*7/Math.sqrt(PK_WIDE[PK.wideI][0]);t.y=Math.sin(PK.autoT*0.37)*4;t.z=PK.z0;}
     else if(PK.idleT>2.5){t.x=damp(t.x,0,0.6,dt);t.y=damp(t.y,0,0.6,dt);}}
   h.x=damp(h.x,t.x,12,dt);h.y=damp(h.y,t.y,12,dt);h.z=damp(h.z,t.z,4,dt);
   const sw=innerWidth*PK.cmpx,sh=innerHeight*PK.cmpx;                 // screen size in cm
   const k=IW/sw/PK_ZOOMS[PK.zoomI][0];                                  // world units per cm: the soil fills the screen from edge to edge
   const hw=sw*k/2,hh=sh*k/2,zp=ID/2+0.12,cy=FLOOR-0.05+hh;              // the screen = the inner front glass; its bottom edge = the tank floor
-  const ex=h.x*k*PK.gain,ey=Math.max(FLOOR+2.2,cy+h.y*k*PK.gain),dz=Math.max(6,h.z*k);
+  const ex=h.x*k*PK.gain*PK_WIDE[PK.wideI][0],ey=Math.max(FLOOR+2.2,cy+h.y*k*PK.gain),dz=Math.max(6,h.z*k);
   camera.position.set(ex,ey,zp+dz);camera.quaternion.set(0,0,0,1);camera.updateMatrixWorld();
   const n=1,f=Math.max(1200,dz*4),s=n/dz;
   camera.projectionMatrix.makePerspective((-hw-ex)*s,(hw-ex)*s,(cy+hh-ey)*s,(cy-hh-ey)*s,n,f);
@@ -2517,7 +2517,7 @@ function pkFrame(){
     if(!PK.neutral){PK.neutral={x:f.x,y:f.y,s:f.s};pkSay('顔を左右・上下にうごかしてみて！');}
     const n=PK.neutral,L=Math.tan(33*Math.PI/180),tx=vw>=vh?L:L*vw/vh,ty=vh>=vw?L:L*vh/vw;
     const z=clamp(PK.z0*n.s/Math.max(0.02,f.s),PK.z0*0.45,PK.z0*2.2);
-    PK.tgt.x=clamp(-(f.x-n.x)*2*tx*z,-25,25);PK.tgt.y=clamp(-(f.y-n.y)*2*ty*z,-20,20);PK.tgt.z=z;
+    const hx=-(f.x-n.x)*2*tx*z;PK.tgt.x=clamp(hx+Math.sign(hx)*Math.max(0,Math.abs(hx)-5)*0.8,-40,40);PK.tgt.y=clamp(-(f.y-n.y)*2*ty*z,-20,20);PK.tgt.z=z;
   }else if(PK.calib<=0){PK.lostT+=fdt;if(PK.lostT>0.8)pkSay('顔が見えないよ。カメラの方を向いてね');}
 }
 function pkOverlay(f){
@@ -2527,13 +2527,14 @@ function pkOverlay(f){
   if(f){g.strokeStyle='#b8f06a';g.beginPath();g.ellipse((1-f.x)*w,f.y*h,f.s*w*0.55,f.s*w*0.7,0,0,7);g.stroke();}
 }
 /* ---- UI ---- */
-function pkDepthLabel(){PK.gain=PK_GAINS[PK.gainI][0];$('#pkDepth').textContent='ふかさ：'+PK_GAINS[PK.gainI][1];$('#pkZoom').textContent=PK_ZOOMS[PK.zoomI][1];}
+function pkDepthLabel(){PK.gain=PK_GAINS[PK.gainI][0];$('#pkDepth').textContent='ふかさ：'+PK_GAINS[PK.gainI][1];$('#pkZoom').textContent=PK_ZOOMS[PK.zoomI][1];$('#pkWide').textContent='よこ：'+PK_WIDE[PK.wideI][1];}
 function peekDrag(dx,dy){if(PK.src!=='finger')return;PK.auto=false;PK.idleT=0;PK.tgt.x=clamp(PK.tgt.x+dx*0.06,-18,18);PK.tgt.y=clamp(PK.tgt.y-dy*0.06,-12,12);}
 $('#peekBtn').addEventListener('click',()=>{initAudio();setPeek(true);});
 $('#pkBack').addEventListener('click',()=>setPeek(false));
 $('#pkCenter').addEventListener('click',()=>{if(PK.src==='cam'){PK.neutral=null;if(!PK.mp&&!TR.ok)PK.calib=3.2;pkSay('まんなかをあわせたよ');}else{PK.auto=false;PK.idleT=0;PK.tgt.x=PK.tgt.y=0;}});
 $('#pkRedo').addEventListener('click',()=>{if(PK.src!=='cam')return;TR.ok=false;TR.n=0;TR.hf.fill(0);TR.hb.fill(0);PK.calib=3.2;PK.neutral=null;});
 $('#pkDepth').addEventListener('click',()=>{PK.gainI=(PK.gainI+1)%PK_GAINS.length;pkDepthLabel();});
+$('#pkWide').addEventListener('click',()=>{PK.wideI=(PK.wideI+1)%PK_WIDE.length;pkDepthLabel();});
 $('#pkZoom').addEventListener('click',()=>{PK.zoomI=(PK.zoomI+1)%PK_ZOOMS.length;pkDepthLabel();});
 document.addEventListener('visibilitychange',()=>{if(document.hidden&&peek.on)setPeek(false);});
 $('#pkCam').addEventListener('click',()=>{$('#pkCam').classList.toggle('big');});
