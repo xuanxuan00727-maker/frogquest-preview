@@ -120,7 +120,7 @@ body.peek .hud,body.peek .vignette,body.peek .toast{display:none}
 .pk-cam{position:absolute;right:12px;top:calc(env(safe-area-inset-top) + 66px);width:112px;height:84px;border-radius:14px;overflow:hidden;border:2px solid rgba(255,255,255,.75);background:#000;box-shadow:0 4px 14px rgba(0,0,0,.35)}
 .pk-cam video,.pk-cam canvas{position:absolute;inset:0;width:100%;height:100%}
 .pk-cam video{transform:scaleX(-1);object-fit:fill}
-.pk-bot{position:absolute;left:0;right:0;bottom:calc(env(safe-area-inset-bottom) + 14px);display:flex;gap:8px;justify-content:center}
+.pk-bot{position:absolute;left:0;right:0;bottom:calc(env(safe-area-inset-bottom) + 14px);display:flex;gap:8px;justify-content:center;flex-wrap:wrap;padding:0 10px}
 .photoExit{position:fixed;left:50%;bottom:calc(env(safe-area-inset-bottom) + 18px);transform:translateX(-50%);z-index:5}
 body.photo .hud,body.photo .vignette{opacity:0}
 body.photo .hud *{pointer-events:none!important}
@@ -174,7 +174,7 @@ body.photo .hud *{pointer-events:none!important}
 <div id="peekUI" class="peekui" hidden>
   <div class="pk-top"><button id="pkBack" class="chip">もどる</button><span id="pkMsg" class="pk-msg" role="status"></span></div>
   <div id="pkCam" class="pk-cam" hidden><video id="pkVid" playsinline muted></video><canvas id="pkOv"></canvas></div>
-  <div class="pk-bot"><button id="pkCenter" class="chip">まんなか</button><button id="pkRedo" class="chip" hidden>顔をおぼえなおす</button><button id="pkDepth" class="chip">ふかさ：ふつう</button></div>
+  <div class="pk-bot"><button id="pkCenter" class="chip">まんなか</button><button id="pkRedo" class="chip" hidden>顔をおぼえなおす</button><button id="pkDepth" class="chip">ふかさ：ふつう</button><button id="pkZoom" class="chip">ぜんたい</button></div>
 </div>
 
 <svg style="position:absolute;width:0;height:0" aria-hidden="true"><defs>
@@ -333,11 +333,12 @@ const fill=new THREE.DirectionalLight(0xe3ebff,0.28);fill.position.set(-30,25,45
 const moon=new THREE.DirectionalLight(0x86a8ff,0);moon.position.set(-45,35,15);scene.add(moon);
 
 /* ---------- room ---------- */
+const ROOM=[];
 {
   const desk=new THREE.Mesh(new THREE.BoxGeometry(130,4,54),phys({map:woodTex,roughness:0.6,clearcoat:0.15,clearcoatRoughness:0.35},0.35));desk.position.set(0,-2,2);desk.receiveShadow=true;scene.add(desk);
   const wallM=std({map:wallTex,roughness:0.95},0.4);
   const wall=new THREE.Mesh(new THREE.PlaneGeometry(260,160),wallM);wall.position.set(0,70,-25);wall.receiveShadow=true;scene.add(wall);
-  const wall2=new THREE.Mesh(new THREE.PlaneGeometry(200,160),wallM);wall2.rotation.y=Math.PI/2;wall2.position.set(-65,70,60);wall2.receiveShadow=true;scene.add(wall2);
+  const wall2=new THREE.Mesh(new THREE.PlaneGeometry(200,160),wallM);wall2.rotation.y=Math.PI/2;wall2.position.set(-65,70,60);wall2.receiveShadow=true;scene.add(wall2);ROOM.push(desk,wall,wall2);
 }
 function rod(a,b,r,m){const d=b.clone().sub(a);const len=d.length();const c=new THREE.Mesh(new THREE.CylinderGeometry(r,r,len,12),m);c.position.copy(a).addScaledVector(d,0.5);c.quaternion.setFromUnitVectors(V3(0,1,0),d.normalize());return c;}
 function placeRod(mesh,a,b){const d=b.clone().sub(a);const len=Math.max(0.01,d.length());mesh.position.copy(a).addScaledVector(d,0.5);mesh.quaternion.setFromUnitVectors(V3(0,1,0),d.normalize());mesh.scale.set(1,len,1);}
@@ -666,6 +667,71 @@ function makeBranch(r){const parts=[];const main=new THREE.CatmullRomCurve3([V3(
   const b2=main.getPoint(0.8);parts.push({g:new THREE.TubeGeometry(new THREE.CatmullRomCurve3([b2,b2.clone().add(V3(-0.8,0.8,-0.4)),b2.clone().add(V3(-1.5,1.2,-0.6))]),10,0.18,6,false)});
   parts.push({g:new THREE.SphereGeometry(0.42,8,6),m:new THREE.Matrix4().makeTranslation(0.1,6.9,0)});
   const g=new THREE.Group();g.add(new THREE.Mesh(mergeGeos(parts),driftM));return g;}
+/* ---- big driftwood: big branchy one, very long one, one with moss & grass growing on it ---- */
+let MK_LEN=0; // a make() may set this: half-length along local x (used for capsule collision)
+driftTex.wrapS=driftTex.wrapT=THREE.RepeatWrapping;
+function barkTube(pts,radF,segs,rad,knob=1){ // tapered, knobbly tube along a curve, uv repeating along its length
+  const cv=new THREE.CatmullRomCurve3(pts),fr=cv.computeFrenetFrames(segs,false),len=cv.getLength();
+  const P=[],U=[],I=[];
+  for(let i=0;i<=segs;i++){const t=i/segs,c=cv.getPointAt(t),nn=fr.normals[i],bb=fr.binormals[i],R=radF(t);
+    for(let j=0;j<=rad;j++){const a=j/rad*TAU,ca=Math.cos(a),sa=Math.sin(a),w=1+knob*(0.1*Math.sin(a*3+t*19)+0.06*Math.sin(a*7-t*37)+0.05*Math.sin(t*61));
+      P.push(c.x+(ca*nn.x+sa*bb.x)*R*w,c.y+(ca*nn.y+sa*bb.y)*R*w,c.z+(ca*nn.z+sa*bb.z)*R*w);U.push(t*len/3.2,j/rad*2);}}
+  for(let i=0;i<segs;i++)for(let j=0;j<rad;j++){const a=i*(rad+1)+j,b=a+rad+1;I.push(a,b,a+1,b,b+1,a+1);}
+  const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.Float32BufferAttribute(P,3));g.setAttribute('uv',new THREE.Float32BufferAttribute(U,2));
+  g.setIndex(I);g.computeVertexNormals();return{g,cv};
+}
+const taper=(a,b,p=1)=>t=>a+(b-a)*Math.pow(t,p);
+function branchFrom(parts,cv,t,dir,len,r0,r1,r){ // a side branch that grows out of curve cv at t
+  const b=cv.getPointAt(t),d=dir.clone().normalize();const side=V3(-d.z,0,d.x).multiplyScalar(0.25*len*(r()-0.5));
+  const pts=[b.clone(),b.clone().addScaledVector(d,len*0.4).add(side),b.clone().addScaledVector(d,len*0.75).add(side.clone().multiplyScalar(-0.6)),b.clone().addScaledVector(d,len)];
+  const bt=barkTube(pts,taper(r0,r1,0.8),Math.max(8,len*3|0),8);parts.push({g:bt.g});
+  const e=bt.cv.getPointAt(1);parts.push({g:new THREE.SphereGeometry(r1*1.05,7,5),m:new THREE.Matrix4().makeTranslation(e.x,e.y,e.z)});return bt.cv;
+}
+function capEnds(parts,cv,r0,r1){for(const [t,rr] of [[0,r0],[1,r1]]){const p=cv.getPointAt(t);parts.push({g:new THREE.SphereGeometry(rr*1.02,10,8),m:new THREE.Matrix4().makeTranslation(p.x,p.y,p.z)});}}
+function makeBigWood(r){
+  const parts=[],L=8;MK_LEN=L;
+  const {g,cv}=barkTube([V3(-L,0.8,0.2),V3(-L*0.45,1.5,0.9),V3(L*0.15,1.9,-0.6),V3(L*0.65,2.6,0.2),V3(L,4.0,-0.2)],taper(1.25,0.62,0.9),64,12);parts.push({g});capEnds(parts,cv,1.25,0.62);
+  branchFrom(parts,cv,0.32,V3(-0.35,1,0.25),7.2,0.6,0.2,r);
+  branchFrom(parts,cv,0.58,V3(0.25,1,-0.45),6.0,0.52,0.18,r);
+  branchFrom(parts,cv,0.9,V3(0.35,1,0.15),5.2,0.48,0.16,r);
+  branchFrom(parts,cv,0.72,V3(0.1,0.35,1),3.4,0.38,0.14,r);
+  for(let k=0;k<4;k++){const a=-0.9+k*0.6+(r()-0.5)*0.3;branchFrom(parts,cv,0.01,V3(-0.6,-0.55,Math.sin(a)*1.6),2.6+r(),0.55,0.14,r);} // root flare
+  const grp=new THREE.Group();grp.add(new THREE.Mesh(mergeGeos(parts),driftM));return grp;
+}
+function makeLongWood(r){
+  const L=Math.max(8,Math.min(15.5,IW/2-1.4));MK_LEN=L;const parts=[];
+  const pts=[];for(let i=0;i<=6;i++){const t=i/6,x=-L+2*L*t;pts.push(V3(x,0.75+2.9*Math.sin(Math.PI*Math.pow(t,0.85))+(t>0.85?(t-0.85)*4:0),Math.sin(t*5.2+r()*0.4)*1.1));}
+  const {g,cv}=barkTube(pts,t=>0.95-0.45*t+0.12*Math.sin(t*13),Math.round(L*5),11);parts.push({g});capEnds(parts,cv,0.95,0.5);
+  for(const t of [0.18,0.43,0.66,0.84]){const up=r()<0.5;branchFrom(parts,cv,t,V3((r()-0.5)*0.6,up?1:0.25,up?(r()-0.5)*0.6:(r()<0.5?1:-1)),1.6+r()*2.2,0.34,0.12,r);}
+  const grp=new THREE.Group();grp.add(new THREE.Mesh(mergeGeos(parts),driftM));return grp;
+}
+const grassM=phys({vertexColors:true,roughness:0.55,side:THREE.DoubleSide},0.6);
+function grassGeo(spots,r){ // tufts of grass blades with a dark-to-light colour gradient
+  const P=[],C=[],c0=colL('#335f1e'),c1=colL('#9cc455'),c2=colL('#c5d77a');
+  for(const s of spots)for(let i=0;i<s.n;i++){
+    const a=r()*TAU,lean=0.2+r()*0.6,h=s.h*(0.55+r()*0.7),w=0.06+r()*0.05,dx=Math.cos(a),dz=Math.sin(a),px=-dz,pz=dx;
+    const bx=s.p.x+(r()-0.5)*s.w,bz=s.p.z+(r()-0.5)*s.w,by=s.p.y-0.05,tip=new THREE.Color().copy(c1).lerp(c2,r()*0.6);let prev=null;
+    for(let k=0;k<=4;k++){const t=k/4,ww=w*(1-t*0.92),bend=lean*t*t*h,x=bx+dx*bend,y=by+h*t*(1-0.2*t*lean),z=bz+dz*bend,col=new THREE.Color().copy(c0).lerp(tip,t);
+      const Lp=[x-px*ww,y,z-pz*ww],Rp=[x+px*ww,y,z+pz*ww];
+      if(prev){for(const [p,c] of [[prev.L,prev.c],[prev.R,prev.c],[Rp,col],[prev.L,prev.c],[Rp,col],[Lp,col]]){P.push(...p);C.push(c.r,c.g,c.b);}}
+      prev={L:Lp,R:Rp,c:col};}}
+  const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.Float32BufferAttribute(P,3));g.setAttribute('color',new THREE.Float32BufferAttribute(C,3));g.computeVertexNormals();return g;
+}
+function makeMossWood(r){
+  const L=6.2;MK_LEN=L;const parts=[];
+  const {g,cv}=barkTube([V3(-L,0.75,-0.3),V3(-L*0.3,1.45,0.5),V3(L*0.35,1.55,-0.4),V3(L,1.0,0.2)],t=>1.05-0.3*t,48,12);parts.push({g});capEnds(parts,cv,1.05,0.75);
+  branchFrom(parts,cv,0.62,V3(0.3,1,0.2),3.6,0.45,0.17,r);
+  const grp=new THREE.Group();grp.add(new THREE.Mesh(mergeGeos(parts),driftM));
+  const moss=[],spots=[],c0=colL('#4f7f28'),c1=colL('#9cbf4a'),R=t=>1.05-0.3*t;
+  for(let i=0;i<26;i++){const t=0.04+r()*0.92,c=cv.getPointAt(t),a=(r()-0.5)*1.7,rr=R(t)*0.97,p=V3(c.x,c.y+Math.cos(a)*rr,c.z+Math.sin(a)*rr),s=0.45+r()*0.5;
+    const sph=new THREE.SphereGeometry(1,12,6,0,TAU,0,Math.PI/2);
+    moss.push({g:sph,m:new THREE.Matrix4().compose(p.clone().add(V3(0,-0.12,0)),new THREE.Quaternion().setFromEuler(new THREE.Euler(a,0,0)),V3(s*1.3,s*0.42,s)),c:new THREE.Color().copy(c0).lerp(c1,r())});
+    if(i%2===0)spots.push({p:V3(p.x,p.y+s*0.25,p.z),n:6+(r()*6|0),h:0.9+r()*1.1,w:s*1.4});}
+  grp.add(new THREE.Mesh(mergeGeos(moss),mossM));
+  grp.add(new THREE.Mesh(grassGeo(spots,r),grassM));
+  for(const t of [0.22,0.78]){const c=cv.getPointAt(t),f=makeFern(r);f.scale.setScalar(0.42);f.position.set(c.x,c.y+R(t)*0.85,c.z);grp.add(f);}
+  return grp;
+}
 const KINDS={
   logpot:{name:'木のはちうえ',cat:'plant',r:2.0,sink:1.0,top:6.7,perch:true,climb:true,make:makeLogPot,sw:'#6b4a2f'},
   fern:{name:'シダ',cat:'plant',r:1.8,sink:0.3,make:makeFern,sw:'#4f9a36'},
@@ -683,17 +749,22 @@ const KINDS={
   cork:{name:'コルクのかくれが',cat:'decor',r:3.9,sink:0.2,top:3.3,hide:true,baskable:true,make:makeCork,sw:'#7a5a40'},
   litter:{name:'落ち葉',cat:'decor',r:2.4,sink:0.05,soft:true,hide:true,make:makeLitter,sw:'#a06a32'},
   branch:{name:'止まり木',cat:'decor',r:1.2,sink:0.3,top:6.8,perch:true,make:makeBranch,sw:'#9c8f7c'},
+  bigwood:{name:'大きな流木',cat:'decor',r:1.6,long:true,sink:0.45,top:2.4,perch:true,baskable:true,make:makeBigWood,sw:'#8a7d68'},
+  longwood:{name:'とても長い流木',cat:'decor',r:1.25,long:true,sink:0.4,top:3.1,perch:true,baskable:true,make:makeLongWood,sw:'#b3a58c'},
+  mosswood:{name:'草の生えた流木',cat:'decor',r:1.5,long:true,sink:0.4,top:2.6,perch:true,make:makeMossWood,sw:'#6f9a3a'},
 };
 
 /* ---------- placed objects ---------- */
 const objects=[];let dish=null;
 const placeRoot=new THREE.Group();scene.add(placeRoot);
-function limitsFor(def){const hx=def.hx||def.r,hz=def.hz||def.r;return{x:Math.max(0,IW/2-hx*0.85),z:Math.max(0,ID/2-hz*0.85)};}
+function limitsFor(def,ob){const L=ob&&ob.len||0;if(L){const c=Math.abs(Math.cos(ob.rot)),sn=Math.abs(Math.sin(ob.rot)),rr=def.r*0.75;return{x:Math.max(0,IW/2-(c*L+rr)),z:Math.max(0,ID/2-(sn*L+rr))};}
+  const hx=def.hx||def.r,hz=def.hz||def.r;return{x:Math.max(0,IW/2-hx*0.85),z:Math.max(0,ID/2-hz*0.85)};}
+function objDist(o,x,z){const L=o.len||0,dx=x-o.x,dz=z-o.z;if(!L)return Math.hypot(dx,dz);const c=Math.cos(o.rot),sn=Math.sin(o.rot),u=clamp(dx*c-dz*sn,-L,L);return Math.hypot(dx-u*c,dz+u*sn);}
 function footY(x,z,r){let s=hAt(x,z)*2,n=2;for(let k=0;k<6;k++){const a=k/6*TAU;s+=hAt(x+Math.cos(a)*r,z+Math.sin(a)*r);n++;}return FLOOR+s/n;}
 function addObject(kind,x,z,rot=0,seed=(rand()*1e9)|0,anim=true,extra=null){
-  const def=KINDS[kind];const g=def.make(rng(seed));
+  const def=KINDS[kind];MK_LEN=0;const g=def.make(rng(seed));const len=MK_LEN;MK_LEN=0;
   g.traverse(o=>{if(o.isMesh&&o.renderOrder!==2){o.castShadow=true;o.receiveShadow=true;}});
-  const ob={kind,def,g,x,z,rot:kind==='dish'?0:rot,seed,y:0,drop:anim?1:0,squash:0,lift:0,liftS:0};
+  const ob={kind,def,g,x,z,len,rot:kind==='dish'?0:rot,seed,y:0,drop:anim?1:0,squash:0,lift:0,liftS:0};
   ob.y=footY(x,z,Math.min(def.r,3)*0.55)-def.sink;
   g.userData.ob=ob;placeRoot.add(g);objects.push(ob);
   if(GFX)GFX.decorate(ob);soilDirty=true;
@@ -702,7 +773,7 @@ function addObject(kind,x,z,rot=0,seed=(rand()*1e9)|0,anim=true,extra=null){
 }
 function removeObject(ob){const i=objects.indexOf(ob);if(i<0)return;soilDirty=true;objects.splice(i,1);placeRoot.remove(ob.g);ob.g.traverse(o=>{if(o.isMesh)o.geometry.dispose();});if(ob===dish)dish=null;}
 function syncObj(ob,dt){
-  const lim=limitsFor(ob.def);ob.x=clamp(ob.x,-lim.x,lim.x);ob.z=clamp(ob.z,-lim.z,lim.z);
+  const lim=limitsFor(ob.def,ob);ob.x=clamp(ob.x,-lim.x,lim.x);ob.z=clamp(ob.z,-lim.z,lim.z);
   const ty=footY(ob.x,ob.z,Math.min(ob.def.r,3)*0.55)-ob.def.sink;ob.y=dt?damp(ob.y,ty,12,dt):ty;
   if(ob.drop>0&&dt){ob.drop=Math.max(0,ob.drop-dt*2.4);if(ob.drop===0){ob.squash=1;for(let k=0;k<8;k++)kick(ob.x,ob.z,true);sound('thud');}}
   ob.squash=Math.max(0,ob.squash-dt*3);ob.liftS=dt?damp(ob.liftS,ob.lift,10,dt):0;
@@ -1377,14 +1448,14 @@ function blockedAt(P,x,z,ignore,fx,fz){
   if(out(x,z)>0&&(!F||out(x,z)>=out(fx,fz)-1e-6))return true;
   for(const o of objects){if(o===ignore||o===P.perch)continue;
     if(o.kind==='dish'){const n=dishN(x,z),th=0.9+P.r*0.07;if(n<th&&(!F||n<dishN(fx,fz)))return true;continue;}
-    if(o.def.soft)continue;const need=o.def.r*0.75+P.r*0.65,dn=Math.hypot(x-o.x,z-o.z);if(dn<need&&(!F||dn<Math.hypot(fx-o.x,fz-o.z)))return true;}
+    if(o.def.soft)continue;const need=o.def.r*0.75+P.r*0.65,dn=objDist(o,x,z);if(dn<need&&(!F||dn<objDist(o,fx,fz)))return true;}
   for(const Q of pets){if(Q===P||Q.wall||Q.sink>0.5)continue;const need=(P.r+Q.r)*0.72,dn=Math.hypot(x-Q.x,z-Q.z);if(dn<need&&(!F||dn<Math.hypot(fx-Q.x,fz-Q.z)))return true;}
   return false;
 }
 const canStep=(P,nx,nz,ign)=>!blockedAt(P,nx,nz,ign,P.x,P.z);
 function freePoint(P,far=4){const [bx,bz]=bnd(P);for(let k=0;k<30;k++){const x=(rand()-0.5)*(IW-2*bx-0.6),z=(rand()-0.5)*(ID-2*bz-0.6);if(blockedAt(P,x,z,null)||Math.hypot(x-P.x,z-P.z)<far)continue;return{x,z};}return null;}
 const inDishArea=P=>dish&&dishN(P.x,P.z)<1.2;
-function groundFor(P,x,z){if(P.perch&&objects.includes(P.perch)){const o=P.perch;if(Math.hypot(x-o.x,z-o.z)<Math.max(1.2,o.def.r*0.7))return{y:o.y+o.def.top,inDish:false};}return groundAt(x,z);}
+function groundFor(P,x,z){if(P.perch&&objects.includes(P.perch)){const o=P.perch;if(objDist(o,x,z)<Math.max(1.2,o.def.r*0.7))return{y:o.y+o.def.top,inDish:false};}return groundAt(x,z);}
 function goTo(P,x,z,then,ignore){P.tgt={x,z,then,ignore:ignore||(inDishArea(P)?dish:null)};fset(P,'walk');}
 function lampHot(){return{x:clamp(8+lampG.position.x*0.5,-IW/2+4,IW/2-4),z:-ID/5};}
 function wallTarget(P){const [bx,bz]=bnd(P);const side=pick(rand,['f','b','b','l','r','f']);
@@ -1778,7 +1849,7 @@ function updateFoods(dt){
       frameN++;if(granDirty&&(frameN%2===0||!action)){updateGranules();granDirty=false;}
       granMat.roughness=lerp(0.7,0.35,humidity/100);
       updateBlobs();updateDust();
-      if(beam)beamMat.opacity=0.022*lampT;
+      if(beam){beamMat.opacity=0.022*lampT;beam.visible=!peek.on;}dust.visible=DUST>0&&!peek.on;
       if(dish&&dish.g.userData.caust){const c=dish.g.userData.caust;c.material.opacity=dish.level>0.05?0.28*(1-dish.dirt*0.85)*(0.25+0.75*lampT):0;c.material.map.offset.set(Math.sin(tAll*0.3)*0.2,tAll*0.03);c.position.y=lerp(0.84,1.0,dish.level)*DS;}
       if(bloom)bloom.strength=(QL>=2?0.28:0.2)*(0.6+0.4*lampT);
       if(bokeh&&bokeh.enabled){bokeh.uniforms['focus'].value=camera.position.distanceTo(cam.target);}
@@ -1937,7 +2008,7 @@ function placeKind(kind,p){
   if(kind==='dish'&&dish){dish.x=p.x;dish.z=p.z;dish.drop=0.5;sound('pop');toast('水入れをうごかしたよ');return;}
   if(objects.length>=16){toast('もうかざりでいっぱい！「うごかす」でとりだせるよ');return;}
   if(kind!=='dish'&&dish&&dishN(p.x,p.z)<1.0){toast('そこは水入れの上だよ');return;}
-  addObject(kind,p.x,p.z,rand()*TAU);sound('pop');
+  addObject(kind,p.x,p.z,def.long?(rand()-0.5)*0.5+(rand()<0.5?0:Math.PI):rand()*TAU);sound('pop');
   toast(kind==='dish'?'水入れをおいたよ。「水」で水を入れよう':`${def.name}をおいたよ`);
 }
 function runAction(dt){
@@ -1947,7 +2018,7 @@ function runAction(dt){
     case 'smooth':doSmooth(dt,q);setRustle(0.05,700);showRing(q,2.4);break;
     case 'dig':doDig(dt,q);showRing(q,1.4);break;
     case 'mist':doMist(dt,q);showRing(q,1.2);break;
-    case 'drag':{const ob=A.ob,lim=limitsFor(ob.def);ob.x=clamp(q.x,-lim.x,lim.x);ob.z=clamp(q.z,-lim.z,lim.z);ob.lift=1;break;}
+    case 'drag':{const ob=A.ob,lim=limitsFor(ob.def,ob);ob.x=clamp(q.x,-lim.x,lim.x);ob.z=clamp(q.z,-lim.z,lim.z);ob.lift=1;break;}
     case 'dragPet':{const P=A.P,[bx,bz]=bnd(P);P.x=clamp(q.x,-(IW/2-bx),IW/2-bx);P.z=clamp(q.z,-(ID/2-bz),ID/2-bz);break;}
   }
 }
@@ -2070,7 +2141,7 @@ function doAct(a){
     case 'gotoDish':decorKind='dish';setTool('decor');break;
     case 'rename':openRename();break;
     case 'out':if(focusPet){const P=focusPet;sparkle(P.x,P.y+2,P.z);toast(`${P.name}を元のケースにもどしたよ`);removePet(P);renderName();sound('pop');}break;
-    case 'rot':if(selected&&!pets.includes(selected)){selected.rot+=Math.PI/4;sound('pop');}break;
+    case 'rot':if(selected&&!pets.includes(selected)){selected.rot+=selected.len?Math.PI/10:Math.PI/4;sound('pop');}break;
     case 'del':if(selected&&!pets.includes(selected)){const ob=selected;sparkle(ob.x,ob.y+2,ob.z);removeObject(ob);selected=null;sound('pop');}break;
   }
 }
@@ -2316,10 +2387,10 @@ setTimeout(()=>{loadingEl.classList.add('done');checkMissions();booted=true;toas
    Head-coupled perspective: the screen is treated as a window. The viewer's head position (from the front camera,
    or from finger drags when no camera is allowed) moves the virtual eye, and an off-axis projection keeps the
    window fixed to the screen edges. Everything in front of the window plane is clipped. */
-const PK={head:{x:0,y:0,z:38},tgt:{x:0,y:0,z:38},z0:38,cmpx:0.0265,gain:1,gainI:1,src:'finger',auto:true,autoT:0,idleT:0,
+const PK={zoomI:0,hid:[],fog:null,head:{x:0,y:0,z:38},tgt:{x:0,y:0,z:38},z0:38,cmpx:0.0265,gain:1,gainI:1,src:'finger',auto:true,autoT:0,idleT:0,
   stream:null,video:null,ov:null,octx:null,small:null,sctx:null,mp:null,mpTried:false,loop:0,neutral:null,face:null,lostT:0,
   calib:0,calibFrames:0,plane:null,box:null,boxKey:'',msg:'',lastTs:-1};
-const PK_GAINS=[[0.7,'あさい'],[1,'ふつう'],[1.6,'ふかい']];
+const PK_GAINS=[[0.7,'あさい'],[1,'ふつう'],[1.6,'ふかい']],PK_ZOOMS=[[1,'ぜんたい'],[1.8,'大きく']];
 const pkUI=$('#peekUI'),pkMsg=$('#pkMsg');
 function pkSay(t){if(PK.msg!==t){PK.msg=t;pkMsg.textContent=t;}}
 function pkScreen(){ // physical size of one CSS pixel (rough guess; only affects how deep the box looks)
@@ -2327,20 +2398,12 @@ function pkScreen(){ // physical size of one CSS pixel (rough guess; only affect
   const minSide=Math.min(screen.width||innerWidth,screen.height||innerHeight);
   PK.cmpx=!coarse?0.0265:minSide<500?0.0165:0.0195;PK.z0=!coarse?55:minSide<500?32:40;
 }
-/* shadow-box walls that line up with the screen edges (the strongest "box inside the screen" cue) */
-function pkBox(){
-  if(PK.box)return PK.box;
-  const tex=canvasTex(256,256,(g,w,h)=>{g.fillStyle='#e9dfcf';g.fillRect(0,0,w,h);g.strokeStyle='rgba(90,70,50,.28)';g.lineWidth=3;
-    for(let i=0;i<=4;i++){const p=i*w/4;g.beginPath();g.moveTo(p,0);g.lineTo(p,h);g.stroke();g.beginPath();g.moveTo(0,p);g.lineTo(w,p);g.stroke();}});
-  tex.wrapS=tex.wrapT=THREE.RepeatWrapping;
-  const G=new THREE.Group(),mk=()=>{const t=tex.clone();t.needsUpdate=true;const m=new THREE.Mesh(new THREE.PlaneGeometry(1,1),std({map:t,roughness:0.92,side:THREE.DoubleSide},0.35));m.receiveShadow=true;G.add(m);return m;};
-  PK.walls=[mk(),mk(),mk()];G.visible=false;scene.add(G);PK.box=G;return G;
-}
-function pkLayout(hw,hh,cy,zp,zb){
-  const key=[hw,hh,cy,zp,zb].map(v=>v.toFixed(2)).join();if(key===PK.boxKey)return;PK.boxKey=key;
-  const [L,R,T]=PK.walls,dep=zp-zb,cell=6;
-  for(const [m,x,ry] of [[L,-hw,Math.PI/2],[R,hw,-Math.PI/2]]){m.position.set(x,cy,zp-dep/2);m.rotation.set(0,ry,0);m.scale.set(dep,2*hh,1);m.material.map.repeat.set(dep/cell/4,2*hh/cell/4);}
-  T.position.set(0,cy+hh,zp-dep/2);T.rotation.set(Math.PI/2,0,0);T.scale.set(2*hw,dep,1);T.material.map.repeat.set(2*hw/cell/4,dep/cell/4);
+/* hide everything that is not "inside the glass" (case, desk, room, lamp body) while peeking */
+function pkHideWorld(v){
+  if(v){PK.hid=[];const hide=o=>{if(o.isMesh||o.isLine||o.isPoints){if(o.visible){o.visible=false;PK.hid.push(o);}}};
+    for(const o of ROOM)hide(o);caseG.traverse(hide);lampG.traverse(hide);
+    if(scene.fog){PK.fog=[scene.fog.near,scene.fog.far];scene.fog.near=1e5;scene.fog.far=2e5;}}
+  else{for(const o of PK.hid||[])o.visible=true;PK.hid=[];if(scene.fog&&PK.fog){scene.fog.near=PK.fog[0];scene.fog.far=PK.fog[1];}}
 }
 function peekUpdate(dt){
   const h=PK.head,t=PK.tgt;
@@ -2349,14 +2412,14 @@ function peekUpdate(dt){
     else if(PK.idleT>2.5){t.x=damp(t.x,0,0.6,dt);t.y=damp(t.y,0,0.6,dt);}}
   h.x=damp(h.x,t.x,12,dt);h.y=damp(h.y,t.y,12,dt);h.z=damp(h.z,t.z,4,dt);
   const sw=innerWidth*PK.cmpx,sh=innerHeight*PK.cmpx;                 // screen size in cm
-  const k=Math.max((W+5)/sw,(H+FLOOR+7)/sh);                            // world units per cm, so the whole case fits
-  const hw=sw*k/2,hh=sh*k/2,zp=D/2+1.2,zb=-25.2,cy=hh-0.05;              // window plane just in front of the glass, bottom edge on the desk
-  const ex=h.x*k*PK.gain,ey=Math.max(0.8,cy+h.y*k*PK.gain),dz=Math.max(8,h.z*k);
+  const k=IW/sw/PK_ZOOMS[PK.zoomI][0];                                  // world units per cm: the soil fills the screen from edge to edge
+  const hw=sw*k/2,hh=sh*k/2,zp=ID/2+0.12,cy=FLOOR-0.05+hh;              // the screen = the inner front glass; its bottom edge = the tank floor
+  const ex=h.x*k*PK.gain,ey=Math.max(FLOOR+2.2,cy+h.y*k*PK.gain),dz=Math.max(6,h.z*k);
   camera.position.set(ex,ey,zp+dz);camera.quaternion.set(0,0,0,1);camera.updateMatrixWorld();
-  const n=1.5,f=Math.max(1500,dz*4),s=n/dz;
+  const n=1,f=Math.max(1200,dz*4),s=n/dz;
   camera.projectionMatrix.makePerspective((-hw-ex)*s,(hw-ex)*s,(cy+hh-ey)*s,(cy-hh-ey)*s,n,f);
   camera.projectionMatrixInverse.copy(camera.projectionMatrix).invert();
-  PK.plane.constant=zp;pkBox().visible=true;pkLayout(hw,hh,cy,zp,zb);
+  PK.plane.constant=zp;
 }
 /* ---- start / stop ---- */
 function setPeek(v){
@@ -2364,13 +2427,13 @@ function setPeek(v){
   if(v){
     if(photo)setPhoto(false);setTool('look');menuEl.hidden=true;
     peek.on=true;document.body.classList.add('peek');pkUI.hidden=false;pkScreen();
-    if(!PK.plane)PK.plane=new THREE.Plane(V3(0,0,-1),D/2+1.2);renderer.clippingPlanes=[PK.plane];
+    if(!PK.plane)PK.plane=new THREE.Plane(V3(0,0,-1),ID/2+0.12);renderer.clippingPlanes=[PK.plane];pkHideWorld(true);
     PK.head.x=PK.head.y=0;PK.head.z=PK.tgt.z=PK.z0;PK.src='finger';PK.auto=true;PK.autoT=0;PK.idleT=0;PK.neutral=null;
     pkSay('カメラをじゅんび中…');$('#pkCam').hidden=true;$('#pkRedo').hidden=true;pkDepthLabel();
     pkStartCam().catch(()=>{pkStopCam();PK.src='finger';pkSay('カメラが使えないので、指でうごかして見てね');});
   }else{
     peek.on=false;document.body.classList.remove('peek');pkUI.hidden=true;pkStopCam();
-    renderer.clippingPlanes=[];if(PK.box)PK.box.visible=false;camera.updateProjectionMatrix();
+    renderer.clippingPlanes=[];pkHideWorld(false);camera.updateProjectionMatrix();
   }
 }
 async function pkStartCam(){
@@ -2459,13 +2522,14 @@ function pkOverlay(f){
   if(f){g.strokeStyle='#b8f06a';g.beginPath();g.ellipse((1-f.x)*w,f.y*h,f.s*w*0.55,f.s*w*0.7,0,0,7);g.stroke();}
 }
 /* ---- UI ---- */
-function pkDepthLabel(){PK.gain=PK_GAINS[PK.gainI][0];$('#pkDepth').textContent='ふかさ：'+PK_GAINS[PK.gainI][1];}
+function pkDepthLabel(){PK.gain=PK_GAINS[PK.gainI][0];$('#pkDepth').textContent='ふかさ：'+PK_GAINS[PK.gainI][1];$('#pkZoom').textContent=PK_ZOOMS[PK.zoomI][1];}
 function peekDrag(dx,dy){if(PK.src!=='finger')return;PK.auto=false;PK.idleT=0;PK.tgt.x=clamp(PK.tgt.x+dx*0.06,-18,18);PK.tgt.y=clamp(PK.tgt.y-dy*0.06,-12,12);}
 $('#peekBtn').addEventListener('click',()=>{initAudio();setPeek(true);});
 $('#pkBack').addEventListener('click',()=>setPeek(false));
 $('#pkCenter').addEventListener('click',()=>{if(PK.src==='cam'){PK.neutral=null;if(!PK.mp&&!TR.ok)PK.calib=3.2;pkSay('まんなかをあわせたよ');}else{PK.auto=false;PK.idleT=0;PK.tgt.x=PK.tgt.y=0;}});
 $('#pkRedo').addEventListener('click',()=>{if(PK.src!=='cam')return;TR.ok=false;TR.n=0;TR.hf.fill(0);TR.hb.fill(0);PK.calib=3.2;PK.neutral=null;});
 $('#pkDepth').addEventListener('click',()=>{PK.gainI=(PK.gainI+1)%PK_GAINS.length;pkDepthLabel();});
+$('#pkZoom').addEventListener('click',()=>{PK.zoomI=(PK.zoomI+1)%PK_ZOOMS.length;pkDepthLabel();});
 document.addEventListener('visibilitychange',()=>{if(document.hidden&&peek.on)setPeek(false);});
 /*DBG*/
 
