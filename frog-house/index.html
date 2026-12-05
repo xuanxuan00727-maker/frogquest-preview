@@ -2401,6 +2401,40 @@ function pkScreen(){ // physical size of one CSS pixel (rough guess; only affect
   const minSide=Math.min(screen.width||innerWidth,screen.height||innerHeight);
   PK.cmpx=!coarse?0.0265:minSide<500?0.0165:0.0195;PK.z0=!coarse?55:minSide<500?32:40;
 }
+/* the inside of the tank: a natural vivarium background (cork + moss) on the back and sides, the lit lid above and the tank floor,
+   lined up with the screen edges, so looking sideways never shows empty black space */
+function pkCorkTex(){
+  return canvasTex(512,512,(g,w,h)=>{const r=rng(77);g.fillStyle='#5a3d27';g.fillRect(0,0,w,h);
+    for(let i=0;i<900;i++){const x=r()*w,y=r()*h,rr=4+r()*26,l=r();g.fillStyle=`rgba(${l<0.5?'38,24,14':'138,100,66'},${0.18+r()*0.3})`;g.beginPath();g.ellipse(x,y,rr*(0.6+r()),rr*(0.35+r()*0.5),r()*3,0,7);g.fill();}
+    g.strokeStyle='rgba(25,15,8,.55)';for(let i=0;i<70;i++){g.lineWidth=1+r()*3;g.beginPath();let x=r()*w,y=r()*h;g.moveTo(x,y);for(let k=0;k<5;k++){x+=(r()-0.5)*40;y+=10+r()*30;g.lineTo(x,y);}g.stroke();}
+    for(let i=0;i<26;i++){const x=r()*w,y=r()*h,n=30+r()*60|0;for(let k=0;k<n;k++){const a=r()*7,d=Math.sqrt(r())*(14+r()*30);g.fillStyle=`rgba(${70+r()*60|0},${110+r()*60|0},${35+r()*25|0},${0.5+r()*0.4})`;g.beginPath();g.arc(x+Math.cos(a)*d,y+Math.sin(a)*d*0.7,1.5+r()*4,0,7);g.fill();}}
+  },{repeat:[1,1]});
+}
+function pkLidTex(){
+  return canvasTex(256,256,(g,w,h)=>{const gr=g.createRadialGradient(w/2,h/2,10,w/2,h/2,w*0.7);gr.addColorStop(0,'#fff3dc');gr.addColorStop(1,'#8d8578');g.fillStyle=gr;g.fillRect(0,0,w,h);
+    g.fillStyle='rgba(40,36,30,.55)';for(let y=6;y<h;y+=16)for(let x=6;x<w;x+=16)g.fillRect(x,y,9,9);},{repeat:[1,1]});
+}
+function pkBox(){
+  if(PK.box)return PK.box;
+  const cork=pkCorkTex(),G=new THREE.Group();
+  const wallM=()=>{const t=cork.clone();t.needsUpdate=true;return std({map:t,bumpMap:t,bumpScale:0.6,roughness:0.95},0.35);};
+  const mk=(m)=>{const o=new THREE.Mesh(new THREE.PlaneGeometry(1,1),m);o.receiveShadow=true;G.add(o);return o;};
+  PK.walls={back:mk(wallM()),left:mk(wallM()),right:mk(wallM()),
+    top:mk(std({map:pkLidTex(),emissive:0xffe6c0,emissiveIntensity:0.5,roughness:0.8,side:THREE.DoubleSide},0.3)),
+    floor:mk(std({color:0x3a2a1e,roughness:1},0.2))};
+  PK.walls.top.material.emissiveMap=PK.walls.top.material.map;
+  G.visible=false;scene.add(G);PK.box=G;return G;
+}
+function pkLayout(hw,hh,cy,zp){
+  const X=Math.max(hw,IW/2),zb=-ID/2-0.06,dep=zp-zb,top=Math.max(cy+hh,H),bot=FLOOR-0.06,ht=top-bot,cell=26;
+  const key=[X,top,zp,zb].map(v=>v.toFixed(2)).join();if(key===PK.boxKey)return;PK.boxKey=key;
+  const w=PK.walls,rep=(m,a,b)=>{m.material.map.repeat.set(a/cell,b/cell);};
+  w.back.position.set(0,bot+ht/2,zb);w.back.rotation.set(0,0,0);w.back.scale.set(2*X,ht,1);rep(w.back,2*X,ht);
+  w.left.position.set(-X,bot+ht/2,zb+dep/2);w.left.rotation.set(0,Math.PI/2,0);w.left.scale.set(dep,ht,1);rep(w.left,dep,ht);
+  w.right.position.set(X,bot+ht/2,zb+dep/2);w.right.rotation.set(0,-Math.PI/2,0);w.right.scale.set(dep,ht,1);rep(w.right,dep,ht);
+  w.top.position.set(0,top,zb+dep/2);w.top.rotation.set(Math.PI/2,0,0);w.top.scale.set(2*X,dep,1);w.top.material.map.repeat.set(2*X/18,dep/18);
+  w.floor.position.set(0,bot,zb+dep/2);w.floor.rotation.set(-Math.PI/2,0,0);w.floor.scale.set(2*X,dep,1);
+}
 /* hide everything that is not "inside the glass" (case, desk, room, lamp body) while peeking */
 function pkHideWorld(v){
   if(v){PK.hid=[];const hide=o=>{if(o.isMesh||o.isLine||o.isPoints){if(o.visible){o.visible=false;PK.hid.push(o);}}};
@@ -2422,7 +2456,7 @@ function peekUpdate(dt){
   const n=1,f=Math.max(1200,dz*4),s=n/dz;
   camera.projectionMatrix.makePerspective((-hw-ex)*s,(hw-ex)*s,(cy+hh-ey)*s,(cy-hh-ey)*s,n,f);
   camera.projectionMatrixInverse.copy(camera.projectionMatrix).invert();
-  PK.plane.constant=zp;
+  PK.plane.constant=zp;pkBox().visible=true;pkLayout(hw,hh,cy,zp);PK.walls.top.material.emissiveIntensity=0.15+0.45*lampT;
 }
 /* ---- start / stop ---- */
 function setPeek(v){
@@ -2436,7 +2470,7 @@ function setPeek(v){
     pkStartCam().catch(()=>{pkStopCam();PK.src='finger';pkSay('カメラが使えないので、指でうごかして見てね');});
   }else{
     peek.on=false;document.body.classList.remove('peek');pkUI.hidden=true;pkStopCam();
-    renderer.clippingPlanes=[];pkHideWorld(false);camera.updateProjectionMatrix();
+    renderer.clippingPlanes=[];pkHideWorld(false);if(PK.box)PK.box.visible=false;camera.updateProjectionMatrix();
   }
 }
 async function pkStartCam(){
