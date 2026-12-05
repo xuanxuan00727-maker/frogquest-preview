@@ -117,13 +117,16 @@ body.peek .hud,body.peek .vignette,body.peek .toast{display:none}
 .pk-top{position:absolute;left:0;right:0;top:calc(env(safe-area-inset-top) + 10px);display:flex;gap:8px;align-items:center;padding:0 12px;flex-wrap:wrap}
 .pk-msg{background:var(--panel);border:1px solid var(--line);border-radius:18px;padding:9px 14px;font-weight:700;font-size:14px;line-height:1.35;backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px);max-width:calc(100vw - 120px)}
 .pk-msg:empty{display:none}
+.pk-msg{transition:opacity .6s}.pk-msg.fade{opacity:0}
 .pk-cam{position:absolute;right:12px;top:calc(env(safe-area-inset-top) + 66px);width:min(40vw,180px);aspect-ratio:4/3;max-height:52vh;pointer-events:auto;cursor:pointer;transition:width .25s;border-radius:14px;overflow:hidden;border:2px solid rgba(255,255,255,.75);background:#000;box-shadow:0 4px 14px rgba(0,0,0,.35)}
 .pk-cam video,.pk-cam canvas{position:absolute;inset:0;width:100%;height:100%}
 .pk-cam video{transform:scaleX(-1);object-fit:fill}
 .pk-cam.big{width:min(78vw,420px)}
 .pk-cam::after{content:'タップで大きく';position:absolute;left:0;right:0;bottom:0;font-size:11px;font-weight:700;text-align:center;color:#fff;background:rgba(0,0,0,.45);padding:2px 0}
 .pk-cam.big::after{content:'タップで小さく'}
-.pk-bot{position:absolute;left:0;right:0;bottom:calc(env(safe-area-inset-bottom) + 14px);display:flex;gap:8px;justify-content:center;flex-wrap:wrap;padding:0 10px}
+.pk-bot{position:absolute;left:12px;right:calc(min(40vw,180px) + 24px);top:calc(env(safe-area-inset-top) + 62px);display:flex;gap:6px;flex-wrap:wrap;align-content:flex-start}
+.pk-bot .chip{min-height:36px;padding:0 11px;font-size:13px;background:rgba(20,16,12,.55);color:#fff;border-color:rgba(255,255,255,.25)}
+.pk-top .chip{background:rgba(20,16,12,.55);color:#fff;border-color:rgba(255,255,255,.25)}
 .photoExit{position:fixed;left:50%;bottom:calc(env(safe-area-inset-bottom) + 18px);transform:translateX(-50%);z-index:5}
 body.photo .hud,body.photo .vignette{opacity:0}
 body.photo .hud *{pointer-events:none!important}
@@ -177,7 +180,7 @@ body.photo .hud *{pointer-events:none!important}
 <div id="peekUI" class="peekui" hidden>
   <div class="pk-top"><button id="pkBack" class="chip">もどる</button><span id="pkMsg" class="pk-msg" role="status"></span></div>
   <div id="pkCam" class="pk-cam" hidden><video id="pkVid" playsinline muted></video><canvas id="pkOv"></canvas></div>
-  <div class="pk-bot"><button id="pkCenter" class="chip">まんなか</button><button id="pkRedo" class="chip" hidden>顔をおぼえなおす</button><button id="pkDepth" class="chip">ふかさ：ふつう</button><button id="pkWide" class="chip">よこ：とてもひろい</button><button id="pkZoom" class="chip">ぜんたい</button></div>
+  <div class="pk-bot"><button id="pkCenter" class="chip">まんなか</button><button id="pkRedo" class="chip" hidden>顔をおぼえなおす</button><button id="pkDepth" class="chip">ふかさ：ふつう</button><button id="pkWide" class="chip">うごき：とても大きい</button><button id="pkZoom" class="chip">ぜんたい</button></div>
 </div>
 
 <svg style="position:absolute;width:0;height:0" aria-hidden="true"><defs>
@@ -1265,14 +1268,14 @@ function skinMat(key,sp){
       .replace(ANCH[2],ANCH[2]+'\nfloat skW=0.0;float skH=skinH(vOP,skW);')
       .replace(ANCH[3],ANCH[3]+'\ndiffuseColor.rgb*=mix(1.0-uDark,1.0+uDark*0.2,skW);')
       .replace(ANCH[4],ANCH[4]+'\nroughnessFactor=clamp(roughnessFactor*mix(1.12,0.85,skW),0.04,1.0);')
-      .replace(ANCH[5],ANCH[5]+'\n{vec2 dh=vec2(dFdx(skH),dFdy(skH));float fd=gl_FrontFacing?1.0:-1.0;vec3 sx=dFdx(-vViewPosition),sy=dFdy(-vViewPosition);vec3 r1=cross(sy,normal),r2=cross(normal,sx);float dt=dot(sx,r1)*fd;vec3 nn=abs(dt)*normal-sign(dt)*(dh.x*r1+dh.y*r2);float l2=dot(nn,nn);if(l2>1e-20&&l2<1e20)normal=nn*inversesqrt(l2);}');};
+      .replace(ANCH[5],ANCH[5]+'\n{vec2 skDh=vec2(dFdx(skH),dFdy(skH));float skFd=gl_FrontFacing?1.0:-1.0;vec3 skSx=dFdx(-vViewPosition),skSy=dFdy(-vViewPosition);vec3 skR1=cross(skSy,normal),skR2=cross(normal,skSx);float skDt=dot(skSx,skR1)*skFd;vec3 skN=abs(skDt)*normal-sign(skDt)*(skDh.x*skR1+skDh.y*skR2);float skL2=dot(skN,skN);if(skL2>1e-20&&skL2<1e20)normal=skN*inversesqrt(skL2);}');};
   m.customProgramCacheKey=()=>'skin'+(rest?'R':'')+(QL<2?'L':'');
   return m;
 }
 function skinCheck(){ // if the skin shader failed to compile on this device, fall back to the plain material
-  if(SKIN_OFF||QL<1)return;let bad=false;
-  try{const gl=renderer.getContext();for(const k in SPGEO){const pr=renderer.properties.get(SPGEO[k].mat).program;if(pr&&pr.program&&!gl.getProgramParameter(pr.program,gl.LINK_STATUS))bad=true;}}catch(e){}
-  if(!bad)return;SKIN_OFF=true;
+  if(SKIN_OFF||QL<1)return false;let bad=false;
+  try{const gl=renderer.getContext();for(const k in SPGEO){const pp=renderer.properties.get(SPGEO[k].mat),pr=pp.currentProgram||pp.program;if(pr&&pr.program&&!gl.getProgramParameter(pr.program,gl.LINK_STATUS))bad=true;}}catch(e){}
+  if(!bad)return false;SKIN_OFF=true;
   for(const k in SPGEO){const m=SPGEO[k].mat;m.customProgramCacheKey=()=>'plain';delete m.defines.SKIN_REST;delete m.defines.SKIN_LQ;m.needsUpdate=true;}
 }
 function geoFromMake(key,m,mat){
@@ -2378,9 +2381,9 @@ renderName();updLamp();updSnd();updBright();setTool('look');renderMission();resi
 window.addEventListener('resize',resize);
 document.addEventListener('visibilitychange',()=>{if(document.hidden)save();});window.addEventListener('pagehide',save);
 let last=performance.now();
-let fpsN=0,fpsT=0,fpsWarned=false;
+let fpsN=0,fpsT=0,fpsWarned=false,frameNo=0;
 function frame(now){requestAnimationFrame(frame);const raw=Math.max(0,(now-last)/1000),dt=Math.min(0.05,raw);last=now;update(dt);GFX.render();
-  if(skinChecks>0&&tAll>0.5){skinChecks--;skinCheck();}
+  if(tAll>0.5&&(skinChecks>0||frameNo%45===0)){if(skinChecks>0)skinChecks--;skinCheck();}frameNo++;
   if(booted&&!fpsWarned&&tAll>3){fpsN++;fpsT+=raw;if(fpsT>6){fpsWarned=true;if(fpsN/fpsT<22&&QL>0)toast('動きが重いときは、メニューの「画質」を下げてね');}}}
 requestAnimationFrame(t=>{last=t;frame(t);});
 setTimeout(()=>{loadingEl.classList.add('done');checkMissions();booted=true;toast(hadSave?'おかえり！ おうちのつづきからだよ':'ベルツノガエルのおうちを作ろう！ まずは「土」を入れてみて');},350);
@@ -2393,9 +2396,9 @@ setTimeout(()=>{loadingEl.classList.add('done');checkMissions();booted=true;toas
 const PK={zoomI:0,wideI:2,hid:[],fog:null,head:{x:0,y:0,z:38},tgt:{x:0,y:0,z:38},z0:38,cmpx:0.0265,gain:1,gainI:1,src:'finger',auto:true,autoT:0,idleT:0,
   stream:null,video:null,ov:null,octx:null,small:null,sctx:null,mp:null,mpTried:false,loop:0,neutral:null,face:null,lostT:0,
   calib:0,calibFrames:0,plane:null,box:null,boxKey:'',msg:'',lastTs:-1};
-const PK_GAINS=[[0.7,'あさい'],[1,'ふつう'],[1.6,'ふかい']],PK_ZOOMS=[[1,'ぜんたい'],[1.8,'大きく']],PK_WIDE=[[1,'ふつう'],[2,'ひろい'],[3.2,'とてもひろい']];
+const PK_GAINS=[[0.7,'あさい'],[1,'ふつう'],[1.6,'ふかい']],PK_ZOOMS=[[1,'ぜんたい'],[1.8,'大きく']],PK_WIDE=[[1,'ふつう'],[2,'大きい'],[3.2,'とても大きい']];
 const pkUI=$('#peekUI'),pkMsg=$('#pkMsg');
-function pkSay(t){if(PK.msg!==t){PK.msg=t;pkMsg.textContent=t;}}
+function pkSay(t){if(PK.msg!==t){PK.msg=t;pkMsg.textContent=t;pkMsg.classList.remove('fade');clearTimeout(PK.msgTo);PK.msgTo=setTimeout(()=>pkMsg.classList.add('fade'),4500);}}
 function pkScreen(){ // physical size of one CSS pixel (rough guess; only affects how deep the box looks)
   let coarse=false;try{coarse=matchMedia('(pointer:coarse)').matches;}catch(e){}
   const minSide=Math.min(screen.width||innerWidth,screen.height||innerHeight);
@@ -2404,8 +2407,8 @@ function pkScreen(){ // physical size of one CSS pixel (rough guess; only affect
 /* the inside of the tank: a natural vivarium background (cork + moss) on the back and sides, the lit lid above and the tank floor,
    lined up with the screen edges, so looking sideways never shows empty black space */
 function pkCorkTex(){
-  return canvasTex(512,512,(g,w,h)=>{const r=rng(77);g.fillStyle='#5a3d27';g.fillRect(0,0,w,h);
-    for(let i=0;i<900;i++){const x=r()*w,y=r()*h,rr=4+r()*26,l=r();g.fillStyle=`rgba(${l<0.5?'38,24,14':'138,100,66'},${0.18+r()*0.3})`;g.beginPath();g.ellipse(x,y,rr*(0.6+r()),rr*(0.35+r()*0.5),r()*3,0,7);g.fill();}
+  return canvasTex(512,512,(g,w,h)=>{const r=rng(77);g.fillStyle='#7a5537';g.fillRect(0,0,w,h);
+    for(let i=0;i<900;i++){const x=r()*w,y=r()*h,rr=4+r()*26,l=r();g.fillStyle=`rgba(${l<0.5?'60,38,22':'170,128,86'},${0.16+r()*0.26})`;g.beginPath();g.ellipse(x,y,rr*(0.6+r()),rr*(0.35+r()*0.5),r()*3,0,7);g.fill();}
     g.strokeStyle='rgba(25,15,8,.55)';for(let i=0;i<70;i++){g.lineWidth=1+r()*3;g.beginPath();let x=r()*w,y=r()*h;g.moveTo(x,y);for(let k=0;k<5;k++){x+=(r()-0.5)*40;y+=10+r()*30;g.lineTo(x,y);}g.stroke();}
     for(let i=0;i<26;i++){const x=r()*w,y=r()*h,n=30+r()*60|0;for(let k=0;k<n;k++){const a=r()*7,d=Math.sqrt(r())*(14+r()*30);g.fillStyle=`rgba(${70+r()*60|0},${110+r()*60|0},${35+r()*25|0},${0.5+r()*0.4})`;g.beginPath();g.arc(x+Math.cos(a)*d,y+Math.sin(a)*d*0.7,1.5+r()*4,0,7);g.fill();}}
   },{repeat:[1,1]});
@@ -2417,7 +2420,7 @@ function pkLidTex(){
 function pkBox(){
   if(PK.box)return PK.box;
   const cork=pkCorkTex(),G=new THREE.Group();
-  const wallM=()=>{const t=cork.clone();t.needsUpdate=true;return std({map:t,bumpMap:t,bumpScale:0.6,roughness:0.95},0.35);};
+  const wallM=()=>{const t=cork.clone();t.needsUpdate=true;return std({map:t,bumpMap:t,bumpScale:0.35,roughness:0.92},0.5);};
   const mk=(m)=>{const o=new THREE.Mesh(new THREE.PlaneGeometry(1,1),m);o.receiveShadow=true;G.add(o);return o;};
   PK.walls={back:mk(wallM()),left:mk(wallM()),right:mk(wallM()),
     top:mk(std({map:pkLidTex(),emissive:0xffe6c0,emissiveIntensity:0.5,roughness:0.8,side:THREE.DoubleSide},0.3)),
@@ -2426,7 +2429,7 @@ function pkBox(){
   G.visible=false;scene.add(G);PK.box=G;return G;
 }
 function pkLayout(hw,hh,cy,zp){
-  const X=Math.max(hw,IW/2),zb=-ID/2-0.06,dep=zp-zb,top=Math.max(cy+hh,H),bot=FLOOR-0.06,ht=top-bot,cell=26;
+  const X=Math.max(hw,IW/2),zb=-ID/2-0.06,dep=zp-zb,top=Math.max(cy+hh*3,H+4),bot=FLOOR-0.06,ht=top-bot,cell=34;
   const key=[X,top,zp,zb].map(v=>v.toFixed(2)).join();if(key===PK.boxKey)return;PK.boxKey=key;
   const w=PK.walls,rep=(m,a,b)=>{m.material.map.repeat.set(a/cell,b/cell);};
   w.back.position.set(0,bot+ht/2,zb);w.back.rotation.set(0,0,0);w.back.scale.set(2*X,ht,1);rep(w.back,2*X,ht);
@@ -2445,13 +2448,15 @@ function pkHideWorld(v){
 function peekUpdate(dt){
   const h=PK.head,t=PK.tgt;
   if(PK.src==='finger'){PK.idleT+=dt;if(PK.idleT>5)PK.auto=true;
-    if(PK.auto){PK.autoT+=dt;t.x=Math.sin(PK.autoT*0.6)*7/Math.sqrt(PK_WIDE[PK.wideI][0]);t.y=Math.sin(PK.autoT*0.37)*4;t.z=PK.z0;}
+    if(PK.auto){PK.autoT+=dt;const a=1/Math.sqrt(PK_WIDE[PK.wideI][0]);t.x=Math.sin(PK.autoT*0.6)*7*a;t.y=Math.sin(PK.autoT*0.37)*5*a;t.z=PK.z0;}
     else if(PK.idleT>2.5){t.x=damp(t.x,0,0.6,dt);t.y=damp(t.y,0,0.6,dt);}}
   h.x=damp(h.x,t.x,12,dt);h.y=damp(h.y,t.y,12,dt);h.z=damp(h.z,t.z,4,dt);
   const sw=innerWidth*PK.cmpx,sh=innerHeight*PK.cmpx;                 // screen size in cm
-  const k=IW/sw/PK_ZOOMS[PK.zoomI][0];                                  // world units per cm: the soil fills the screen from edge to edge
+  if(!(PK.soilT>0)){PK.soilT=1;PK.soilTop=FLOOR+avgDepth();}PK.soilT-=dt;
+  const contH=Math.max(12,PK.soilTop-FLOOR+12.5);                       // soil + what grows on it
+  const k=Math.min(IW/sw,contH/sh)/PK_ZOOMS[PK.zoomI][0];                // world units per cm: the tank contents fill the whole screen (no empty space)
   const hw=sw*k/2,hh=sh*k/2,zp=ID/2+0.12,cy=FLOOR-0.05+hh;              // the screen = the inner front glass; its bottom edge = the tank floor
-  const ex=h.x*k*PK.gain*PK_WIDE[PK.wideI][0],ey=Math.max(FLOOR+2.2,cy+h.y*k*PK.gain),dz=Math.max(6,h.z*k);
+  const mv=PK_WIDE[PK.wideI][0],ex=clamp(h.x*k*PK.gain*mv,-IW*1.2,IW*1.2),ey=clamp(cy+h.y*k*PK.gain*mv*0.9,FLOOR+2.2,cy+hh*3),dz=Math.max(6,h.z*k);
   camera.position.set(ex,ey,zp+dz);camera.quaternion.set(0,0,0,1);camera.updateMatrixWorld();
   const n=1,f=Math.max(1200,dz*4),s=n/dz;
   camera.projectionMatrix.makePerspective((-hw-ex)*s,(hw-ex)*s,(cy+hh-ey)*s,(cy-hh-ey)*s,n,f);
@@ -2551,7 +2556,7 @@ function pkFrame(){
     if(!PK.neutral){PK.neutral={x:f.x,y:f.y,s:f.s};pkSay('顔を左右・上下にうごかしてみて！');}
     const n=PK.neutral,L=Math.tan(33*Math.PI/180),tx=vw>=vh?L:L*vw/vh,ty=vh>=vw?L:L*vh/vw;
     const z=clamp(PK.z0*n.s/Math.max(0.02,f.s),PK.z0*0.45,PK.z0*2.2);
-    const hx=-(f.x-n.x)*2*tx*z;PK.tgt.x=clamp(hx+Math.sign(hx)*Math.max(0,Math.abs(hx)-5)*0.8,-40,40);PK.tgt.y=clamp(-(f.y-n.y)*2*ty*z,-20,20);PK.tgt.z=z;
+    const hx=-(f.x-n.x)*2*tx*z;const hy=-(f.y-n.y)*2*ty*z;PK.tgt.x=clamp(hx+Math.sign(hx)*Math.max(0,Math.abs(hx)-5)*0.8,-40,40);PK.tgt.y=clamp(hy+Math.sign(hy)*Math.max(0,Math.abs(hy)-4)*0.8,-30,30);PK.tgt.z=z;
   }else if(PK.calib<=0){PK.lostT+=fdt;if(PK.lostT>0.8)pkSay('顔が見えないよ。カメラの方を向いてね');}
 }
 function pkOverlay(f){
@@ -2561,7 +2566,7 @@ function pkOverlay(f){
   if(f){g.strokeStyle='#b8f06a';g.beginPath();g.ellipse((1-f.x)*w,f.y*h,f.s*w*0.55,f.s*w*0.7,0,0,7);g.stroke();}
 }
 /* ---- UI ---- */
-function pkDepthLabel(){PK.gain=PK_GAINS[PK.gainI][0];$('#pkDepth').textContent='ふかさ：'+PK_GAINS[PK.gainI][1];$('#pkZoom').textContent=PK_ZOOMS[PK.zoomI][1];$('#pkWide').textContent='よこ：'+PK_WIDE[PK.wideI][1];}
+function pkDepthLabel(){PK.gain=PK_GAINS[PK.gainI][0];$('#pkDepth').textContent='ふかさ：'+PK_GAINS[PK.gainI][1];$('#pkZoom').textContent=PK_ZOOMS[PK.zoomI][1];$('#pkWide').textContent='うごき：'+PK_WIDE[PK.wideI][1];}
 function peekDrag(dx,dy){if(PK.src!=='finger')return;PK.auto=false;PK.idleT=0;PK.tgt.x=clamp(PK.tgt.x+dx*0.06,-18,18);PK.tgt.y=clamp(PK.tgt.y-dy*0.06,-12,12);}
 $('#peekBtn').addEventListener('click',()=>{initAudio();setPeek(true);});
 $('#pkBack').addEventListener('click',()=>setPeek(false));
