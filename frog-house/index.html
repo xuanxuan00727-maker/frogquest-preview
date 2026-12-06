@@ -180,7 +180,7 @@ body.photo .hud *{pointer-events:none!important}
 <div id="peekUI" class="peekui" hidden>
   <div class="pk-top"><button id="pkBack" class="chip">もどる</button><span id="pkMsg" class="pk-msg" role="status"></span></div>
   <div id="pkCam" class="pk-cam" hidden><video id="pkVid" playsinline muted></video><canvas id="pkOv"></canvas></div>
-  <div class="pk-bot"><button id="pkCenter" class="chip">まんなか</button><button id="pkRedo" class="chip" hidden>顔をおぼえなおす</button><button id="pkDepth" class="chip">ふかさ：ふつう</button><button id="pkWide" class="chip">うごき：とても大きい</button><button id="pkZoom" class="chip">ぜんたい</button></div>
+  <div class="pk-bot"><button id="pkCenter" class="chip">まんなか</button><button id="pkRedo" class="chip" hidden>顔をおぼえなおす</button><button id="pkDepth" class="chip">ふかさ：ふつう</button><button id="pkWide" class="chip">うごき：大きい</button><button id="pkZoom" class="chip">大きさ：ふつう</button></div>
 </div>
 
 <svg style="position:absolute;width:0;height:0" aria-hidden="true"><defs>
@@ -2393,10 +2393,10 @@ setTimeout(()=>{loadingEl.classList.add('done');checkMissions();booted=true;toas
    Head-coupled perspective: the screen is treated as a window. The viewer's head position (from the front camera,
    or from finger drags when no camera is allowed) moves the virtual eye, and an off-axis projection keeps the
    window fixed to the screen edges. Everything in front of the window plane is clipped. */
-const PK={zoomI:0,wideI:2,hid:[],fog:null,head:{x:0,y:0,z:38},tgt:{x:0,y:0,z:38},z0:38,cmpx:0.0265,gain:1,gainI:1,src:'finger',auto:true,autoT:0,idleT:0,
+const PK={zoomI:1,wideI:1,hid:[],fog:null,head:{x:0,y:0,z:38},tgt:{x:0,y:0,z:38},z0:38,cmpx:0.0265,gain:1,gainI:1,src:'finger',auto:true,autoT:0,idleT:0,
   stream:null,video:null,ov:null,octx:null,small:null,sctx:null,mp:null,mpTried:false,loop:0,neutral:null,face:null,lostT:0,
   calib:0,calibFrames:0,plane:null,box:null,boxKey:'',msg:'',lastTs:-1};
-const PK_GAINS=[[0.7,'あさい'],[1,'ふつう'],[1.6,'ふかい']],PK_ZOOMS=[[1,'ぜんたい'],[1.8,'大きく']],PK_WIDE=[[1,'ふつう'],[2,'大きい'],[3.2,'とても大きい']];
+const PK_GAINS=[[0.7,'あさい'],[1,'ふつう'],[1.6,'ふかい']],PK_ZOOMS=[[1,'大きさ：ぜんたい'],[0.6,'大きさ：ふつう'],[0.38,'大きさ：大きく']],PK_WIDE=[[1,'ふつう'],[2,'大きい'],[3.2,'とても大きい']];
 const pkUI=$('#peekUI'),pkMsg=$('#pkMsg');
 function pkSay(t){if(PK.msg!==t){PK.msg=t;pkMsg.textContent=t;pkMsg.classList.remove('fade');clearTimeout(PK.msgTo);PK.msgTo=setTimeout(()=>pkMsg.classList.add('fade'),4500);}}
 function pkScreen(){ // physical size of one CSS pixel (rough guess; only affects how deep the box looks)
@@ -2454,7 +2454,8 @@ function peekUpdate(dt){
   const sw=innerWidth*PK.cmpx,sh=innerHeight*PK.cmpx;                 // screen size in cm
   if(!(PK.soilT>0)){PK.soilT=1;PK.soilTop=FLOOR+avgDepth();}PK.soilT-=dt;
   const contH=Math.max(12,PK.soilTop-FLOOR+12.5);                       // soil + what grows on it
-  const k=Math.min(IW/sw,contH/sh)/PK_ZOOMS[PK.zoomI][0];                // world units per cm: the tank contents fill the whole screen (no empty space)
+  const kW=IW/sw,kH=contH/sh,zf=PK_ZOOMS[PK.zoomI][0];                   // kW: whole tank width fits the screen; kH: contents fill the screen height
+  const k=zf>=1?kW:Math.min(kW,Math.max(kH,kW*zf));                      // world units per cm
   const hw=sw*k/2,hh=sh*k/2,zp=ID/2+0.12,cy=FLOOR-0.05+hh;              // the screen = the inner front glass; its bottom edge = the tank floor
   const mv=PK_WIDE[PK.wideI][0],ex=clamp(h.x*k*PK.gain*mv,-IW*1.2,IW*1.2),ey=clamp(cy+h.y*k*PK.gain*mv*0.9,FLOOR+2.2,cy+hh*3),dz=Math.max(6,h.z*k);
   camera.position.set(ex,ey,zp+dz);camera.quaternion.set(0,0,0,1);camera.updateMatrixWorld();
